@@ -1,0 +1,14 @@
+{
+  "name": "world-clock-teleport-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive dual-time-zone teleport room with traceable slow-field synthesis and ticket gates.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

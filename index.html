@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>世界时钟实验室 · 双时间区传送房</title>
+    <link rel="stylesheet" href="/src/ui/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">τ</div>
+          <div>
+            <h1>世界时钟实验室</h1>
+            <p>World Clock Scene · 时间场 / 本地钟 / 闸机判票</p>
+          </div>
+        </div>
+        <nav class="scenario-tabs" id="scenarioTabs" aria-label="场景选择"></nav>
+      </header>
+
+      <section class="toolbar" aria-label="模拟控制">
+        <div class="control-group">
+          <button id="playBtn" class="btn primary" type="button">▶ 开始</button>
+          <button id="stepBtn" class="btn" type="button">单步</button>
+          <button id="resetBtn" class="btn" type="button">重置</button>
+          <label class="inline-select">速度
+            <select id="speedSelect">
+              <option value="0.5">0.5×</option>
+              <option value="1">1×</option>
+              <option value="2" selected>2×</option>
+              <option value="4">4×</option>
+            </select>
+          </label>
+        </div>
+        <div class="control-group">
+          <span class="control-label">重叠合成</span>
+          <div class="segmented" id="policySwitch" role="group" aria-label="重叠倍率规则">
+            <button type="button" data-policy="dominant">最慢覆盖</button>
+            <button type="button" data-policy="multiply">区间乘积</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <button id="mergeDomainsBtn" class="btn" type="button">合并时域</button>
+          <button id="splitDomainsBtn" class="btn" type="button">拆开时域</button>
+          <button id="markerBtn" class="btn" type="button">标记当前时刻</button>
+          <button id="addZoneBtn" class="btn accent" type="button">拉出减速区</button>
+          <button id="copyBtn" class="btn" type="button">创建/打开可编辑副本</button>
+        </div>
+      </section>
+
+      <main class="layout">
+        <section class="stage-card card">
+          <div class="stage-head">
+            <div>
+              <h2 id="scenarioTitle">场景加载中…</h2>
+              <p id="scenarioSubtitle"></p>
+            </div>
+            <div class="clock-readouts">
+              <div class="clock-chip world">
+                <span>世界钟 W</span>
+                <strong id="worldClock">0.00s</strong>
+              </div>
+              <div class="clock-chip local">
+                <span>选中对象独立本地钟 τ</span>
+                <strong id="selectedLocalClock">—</strong>
+              </div>
+            </div>
+          </div>
+          <div class="svg-wrap">
+            <svg id="scene" viewBox="0 0 1000 600" role="img" aria-label="可交互世界时钟场景"></svg>
+            <div id="dragHint" class="drag-hint">拖动时间场边缘或角色；点击空白处后按住并拖出矩形可新建减速区。</div>
+          </div>
+          <div class="trace-compare" id="traceCompare"></div>
+          <div class="change-report" id="changeReport"></div>
+        </section>
+
+        <aside class="side-card card">
+          <nav class="panel-tabs" id="panelTabs" aria-label="右侧面板">
+            <button type="button" data-panel="objects" class="active">对象本地钟</button>
+            <button type="button" data-panel="events">事件判票</button>
+            <button type="button" data-panel="verify">独立断言</button>
+            <button type="button" data-panel="editor">编辑溯源</button>
+          </nav>
+          <div class="panel-body">
+            <section class="panel active" data-panel="objects" id="objectsPanel"></section>
+            <section class="panel" data-panel="events" id="eventsPanel"></section>
+            <section class="panel" data-panel="verify" id="verifyPanel"></section>
+            <section class="panel" data-panel="editor" id="editorPanel"></section>
+          </div>
+        </aside>
+      </main>
+
+      <section class="bottom-grid">
+        <div class="card ledger-card">
+          <div class="panel-title-row">
+            <h3>区间时间映射与倍率来源</h3>
+            <button id="clearLedgerBtn" class="btn tiny" type="button">清空记录</button>
+          </div>
+          <div id="ledgerTable" class="table-scroll"></div>
+        </div>
+        <div class="card experiment-card">
+          <h3>规则对照、手算与独立参照</h3>
+          <div id="experimentPanel" class="experiment-panel"></div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>纯静态 ESM + Node 内置测试：<code>npm install</code> 无需依赖，<code>npm start</code> 启动，<code>npm test</code> 运行断言。</span>
+        <span id="saveStatus">副本自动保存在浏览器 localStorage</span>
+      </footer>
+    </div>
+    <script type="module" src="/src/ui/app.js"></script>
+  </body>
+</html>
