@@ -11,6 +11,7 @@ import {
   createFerryScenario,
   createPracticeScenario,
   createOverlapScenario,
+  createPhotoChallengeScenario,
   createEditableFerryCopy,
 } from '../src/engine/scenarios.js';
 import { runAllChecks, projectFerryLedger, computeChangeExplanation } from '../src/engine/verify.js';
@@ -21,12 +22,17 @@ import {
   mergeTimeDomains,
   splitTimeDomains,
   eventsOrderedByReference,
+  fireCompositeShutter,
+  photoChallengeStatus,
+  raceNumberVisibility,
+  bladeAlignment,
 } from '../src/engine/simulation.js';
+import { createShutterRig, fireShutter, scoreComposite } from '../src/engine/shutter.js';
 
 test('all bundled verification checks pass', () => {
   const report = runAllChecks();
   assert.equal(report.passed, true, report.checks.filter((c) => !c.passed).map((c) => `${c.id}: ${c.detail}`).join('\n'));
-  assert.equal(report.checks.length, 6);
+  assert.equal(report.checks.length, 7);
 });
 
 test('practice segment countdown is calculated by local segment time', () => {
@@ -212,4 +218,90 @@ test('rate composition policies are explicit and outside fields default to world
   assert.equal(combineRates(fields, 'dominant').rate, 0.5);
   assert.equal(combineRates(fields, 'multiply').rate, 0.25);
   assert.equal(combineRates([], 'multiply').rate, 1);
+});
+
+test('shutter rig keeps one slot per clock and squeezes same-clock retakes', () => {
+  const rig = createShutterRig();
+  const frame = (tag) => ({ worldTime: tag, subjects: { raceNumber: { legible: false }, windmillBlades: { complete: false } } });
+
+  const first = fireShutter(rig, 'world', frame(1));
+  assert.equal(first.ok, true);
+  assert.equal(first.squeezedOut, null);
+
+  const retake = fireShutter(rig, 'world', frame(2));
+  assert.equal(retake.ok, true);
+  assert.equal(retake.squeezedOut.sequence, 1);
+  assert.equal(rig.slots.world.worldTime, 2);
+  assert.equal(rig.actuations, 2);
+
+  const third = fireShutter(rig, 'local', frame(3));
+  assert.equal(third.ok, false);
+  assert.equal(third.reason, 'shutter-exhausted');
+  assert.equal(scoreComposite(rig).exposures.length, 1);
+});
+
+test('photo challenge scores recognizable subjects after the boundary sweeps the lens', () => {
+  const world = prepareWorld(createPhotoChallengeScenario());
+  world.running = true;
+  const runUntil = (target) => { while (world.worldTime < target) stepWorld(world, 1 / 60); };
+
+  runUntil(3.0);
+  const number = raceNumberVisibility(world);
+  assert.equal(number.lit, true);
+  assert.equal(number.inLens, true);
+  const firstShot = fireCompositeShutter(world, 'world');
+  assert.equal(firstShot.ok, true);
+  assert.equal(firstShot.exposure.subjects.raceNumber.legible, true);
+  assert.equal(bladeAlignment(world).complete, false);
+
+  runUntil(4.8);
+  const secondShot = fireCompositeShutter(world, 'local');
+  assert.equal(secondShot.ok, true);
+  assert.equal(secondShot.exposure.subjects.windmillBlades.complete, true);
+  assert.equal(secondShot.exposure.subjects.raceNumber.legible, false);
+
+  runUntil(6.2);
+  const status = photoChallengeStatus(world);
+  assert.equal(status.actuations, 2);
+  assert.equal(status.score, 2);
+  assert.deepEqual(status.recognizable, ['赛车编号', '风车完整叶片']);
+  assert.equal(status.scored, true);
+  const scored = world.events.find((event) => event.type === 'photo-scored');
+  assert.ok(scored);
+  assert.match(scored.message, /2\/2/);
+});
+
+test('number light is obscured outside its brief local-time window', () => {
+  const world = prepareWorld(createPhotoChallengeScenario());
+  world.running = true;
+  while (world.worldTime < 5.5) stepWorld(world, 1 / 60);
+  const visibility = raceNumberVisibility(world);
+  assert.equal(visibility.lit, false);
+  const shot = fireCompositeShutter(world, 'world');
+  assert.equal(shot.exposure.subjects.raceNumber.legible, false);
+  assert.equal(photoChallengeStatus(world).numberLegible, false);
+});
+
+test('same-clock retake squeezes the number exposure out of the composite', () => {
+  const world = prepareWorld(createPhotoChallengeScenario());
+  world.running = true;
+  const runUntil = (target) => { while (world.worldTime < target) stepWorld(world, 1 / 60); };
+
+  runUntil(3.0);
+  fireCompositeShutter(world, 'world');
+  runUntil(4.8);
+  const retake = fireCompositeShutter(world, 'world');
+  assert.equal(retake.ok, true);
+  assert.ok(retake.squeezedOut);
+
+  const status = photoChallengeStatus(world);
+  assert.equal(status.actuations, 2);
+  assert.equal(status.numberLegible, false);
+  assert.equal(status.bladesComplete, true);
+  assert.equal(status.score, 1);
+
+  const third = fireCompositeShutter(world, 'local');
+  assert.equal(third.ok, false);
+  assert.equal(third.reason, 'shutter-exhausted');
+  assert.ok(world.events.some((event) => event.type === 'shutter-denied'));
 });

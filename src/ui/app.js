@@ -7,6 +7,7 @@ import {
   addMarker,
   mergeTimeDomains,
   splitTimeDomains,
+  fireCompositeShutter,
 } from '../engine/simulation.js';
 import { runAllChecks, computeChangeExplanation } from '../engine/verify.js';
 import { renderScene, bindSceneInteractions } from './scene.js';
@@ -425,6 +426,19 @@ function handleDocumentAction(event) {
     const actorId = button.dataset.actorId;
     addMarker(world, `手动标记 ${world.actors.find((a) => a.id === actorId)?.name ?? '对象'} 的当前变化`, actorId);
     renderEventsPanel();
+  } else if (action === 'fire-shutter') {
+    const result = fireCompositeShutter(world, button.dataset.clock);
+    if (!result) return;
+    if (!result.ok) {
+      toast('两次快门已用完，无法再次曝光；可重置场景重拍');
+    } else if (result.squeezedOut) {
+      toast(`同一时钟槽位：新底片挤掉了第 ${result.squeezedOut.sequence} 次曝光`);
+    } else {
+      toast('快门已曝光，底片进入合成槽位');
+    }
+    renderEventsPanel();
+    renderLivePanels();
+    updateHud();
   } else if (action === 'run-checks') {
     verificationReport = runAllChecks();
     $('verifyPanel').innerHTML = verifyPanelHTML(verificationReport);

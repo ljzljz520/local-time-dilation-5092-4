@@ -311,6 +311,86 @@ function practiceScenario() {
   };
 }
 
+function photoChallengeScenario() {
+  return {
+    id: 'photo-challenge',
+    title: '慢区摄影挑战 · 合成快门',
+    subtitle: '两次快门定格短暂号码与风车完整叶片；同一时钟会挤掉一张底片',
+    editable: false,
+    room: { x: -2, y: 0, w: 40, h: 14 },
+    policy: 'dominant',
+    timeScale: 1,
+    autoPause: true,
+    domainMode: 'split',
+    domainGroups: [],
+    fields: [
+      {
+        id: 'f_lens_slow',
+        name: '镜头慢区带',
+        shape: 'rect',
+        x: 8,
+        y: 2,
+        w: 10,
+        h: 8,
+        rate: 0.5,
+        color: '#8b5cf6',
+        role: 'slow-lens-band',
+      },
+    ],
+    gates: [],
+    challenge: {
+      kind: 'composite-shutter',
+      lensFieldId: 'f_lens_slow',
+      racerId: 'racer',
+      windmillId: 'windmill',
+      numberLight: { onLocal: 2, offLocal: 3 },
+      blade: { omega: Math.PI / 2.4, alignEvery: Math.PI / 2, tolerance: 0.12 },
+    },
+    actors: [
+      {
+        id: 'racer',
+        type: 'vehicle',
+        name: '赛车 · 07 号',
+        x: 0,
+        y: 6,
+        radius: 2.2,
+        color: '#f97316',
+        raceNumber: '07',
+        motion: {
+          kind: 'route',
+          points: [
+            { x: 0, y: 6 },
+            { x: 36, y: 6 },
+          ],
+          speed: 3,
+        },
+        routeState: { pointIndex: 0, distance: 0 },
+        localTime: 0,
+        timers: [],
+        cooldowns: [],
+        checkpoints: [{ distance: 18, label: '镜头远边界 · x=18' }],
+        checkpointState: {},
+      },
+      {
+        id: 'windmill',
+        type: 'windmill',
+        name: '慢区风车',
+        x: 13,
+        y: 6,
+        radius: 1.2,
+        color: '#38bdf8',
+        localTime: 0,
+        timers: [],
+        cooldowns: [],
+        checkpoints: [],
+        checkpointState: {},
+      },
+    ],
+    events: [],
+    ledger: [],
+  };
+}
+
 export function createFerryScenario() {
   return ferryScenario();
 }
@@ -321,6 +401,10 @@ export function createOverlapScenario() {
 
 export function createPracticeScenario() {
   return practiceScenario();
+}
+
+export function createPhotoChallengeScenario() {
+  return photoChallengeScenario();
 }
 
 export function createEditableFerryCopy() {
@@ -338,6 +422,7 @@ export function createScenarioById(id) {
   if (id === 'ferry-room') return createFerryScenario();
   if (id === 'overlap-roundtrip') return createOverlapScenario();
   if (id === 'practice-segment') return createPracticeScenario();
+  if (id === 'photo-challenge') return createPhotoChallengeScenario();
   if (id === 'ferry-room-editable-copy') return createEditableFerryCopy();
   return createFerryScenario();
 }
@@ -346,5 +431,6 @@ export const SCENARIO_OPTIONS = [
   { id: 'ferry-room', label: '01 双区传送房 / 渡车判票' },
   { id: 'practice-segment', label: '02 练习：分段手算倒计时' },
   { id: 'overlap-roundtrip', label: '03 重叠场：半程往返与冷却' },
-  { id: 'ferry-room-editable-copy', label: '04 双区传送房 · 可编辑副本' },
+  { id: 'photo-challenge', label: '04 慢区摄影挑战 · 合成快门' },
+  { id: 'ferry-room-editable-copy', label: '05 双区传送房 · 可编辑副本' },
 ];

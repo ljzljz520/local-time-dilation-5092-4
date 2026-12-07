@@ -5,10 +5,17 @@ import {
   activeFields,
   distance,
   pointAtLine,
+  fieldContains,
   EPS,
 } from './time.js';
 import { advanceCountdown, advanceCooldown } from './clock.js';
 import { validateTicketAt } from './verify.js';
+import {
+  createShutterRig,
+  fireShutter,
+  scoreComposite,
+  SHUTTER_CLOCK_LABELS,
+} from './shutter.js';
 
 let eventSequence = 0;
 
@@ -54,6 +61,11 @@ export function prepareWorld(world) {
 
   for (const gate of world.gates ?? []) {
     world.gateRuntime[gate.id] = { fired: {} };
+  }
+
+  if (world.challenge?.kind === 'composite-shutter') {
+    world.shutter = createShutterRig();
+    world.challengeState = { scored: false };
   }
 
   return world;
@@ -247,7 +259,28 @@ export function stepWorld(world, frameDtSeconds) {
       advanceManualActor(world, actor, dt);
     }
   }
+  detectBoundarySweep(world);
   return world.events.slice(eventsBefore);
+}
+
+function detectBoundarySweep(world) {
+  if (world.challenge?.kind !== 'composite-shutter') return;
+  if (!world.challengeState || world.challengeState.scored) return;
+  const racer = world.actors.find((actor) => actor.id === world.challenge.racerId);
+  const lens = world.fields.find((field) => field.id === world.challenge.lensFieldId);
+  if (!racer || !lens) return;
+  if (racer.x + EPS < lens.x + lens.w) return;
+  world.challengeState.scored = true;
+  const status = photoChallengeStatus(world);
+  const found = status.recognizable.join('、') || '无';
+  const missed = status.obscured.length > 0 ? `；未辨：${status.obscured.join('、')}` : '';
+  addEvent(
+    world,
+    'photo-scored',
+    `边界扫过镜头，成片可辨对象 ${status.score}/${status.maxScore}：${found}${missed}`,
+    null,
+    { score: status.score, maxScore: status.maxScore, recognizable: status.recognizable, obscured: status.obscured },
+  );
 }
 
 export function evaluateGate(world, gate, actor, options = {}) {
@@ -345,6 +378,108 @@ export function requestGate(world, gateId, actorId) {
   const actor = world.actors.find((item) => item.id === actorId);
   if (!gate || !actor) return null;
   return evaluateGate(world, gate, actor, { manual: true });
+}
+
+export function windmillAngle(world) {
+  const blade = world.challenge?.blade;
+  if (!blade) return 0;
+  return world.worldTime * blade.omega;
+}
+
+export function bladeAlignment(world) {
+  const blade = world.challenge?.blade;
+  if (!blade) return { angle: 0, offset: 0, complete: false };
+  const angle = windmillAngle(world);
+  const nearest = Math.round(angle / blade.alignEvery) * blade.alignEvery;
+  const offset = Math.abs(angle - nearest);
+  return { angle, offset, complete: offset <= blade.tolerance + EPS };
+}
+
+export function raceNumberVisibility(world) {
+  const challenge = world.challenge;
+  const racer = world.actors.find((actor) => actor.id === challenge?.racerId);
+  const lens = world.fields.find((field) => field.id === challenge?.lensFieldId);
+  if (!challenge || !racer || !lens) return { lit: false, inLens: false, legible: false };
+  const lit = racer.localTime >= challenge.numberLight.onLocal - EPS
+    && racer.localTime <= challenge.numberLight.offLocal + EPS;
+  const inLens = fieldContains(lens, racer);
+  return {
+    lit,
+    inLens,
+    legible: lit && inLens,
+    raceNumber: racer.raceNumber ?? null,
+    racerLocalTime: racer.localTime,
+  };
+}
+
+export function fireCompositeShutter(world, clock) {
+  if (world.challenge?.kind !== 'composite-shutter') return null;
+  world.shutter ??= createShutterRig();
+  const number = raceNumberVisibility(world);
+  const blades = bladeAlignment(world);
+  const frame = {
+    worldTime: world.worldTime,
+    subjects: {
+      raceNumber: {
+        legible: number.legible,
+        lit: number.lit,
+        inLens: number.inLens,
+        raceNumber: number.raceNumber,
+        racerLocalTime: number.racerLocalTime,
+      },
+      windmillBlades: {
+        complete: blades.complete,
+        angle: blades.angle,
+        offset: blades.offset,
+      },
+    },
+  };
+  const result = fireShutter(world.shutter, clock, frame);
+  const clockLabel = SHUTTER_CLOCK_LABELS[clock] ?? clock;
+  if (!result.ok) {
+    addEvent(
+      world,
+      'shutter-denied',
+      `合成快门拒绝：两次快门已用完（${world.shutter.actuations}/${world.shutter.maxActuations}），无法再曝光`,
+      null,
+      { clock, reason: result.reason },
+    );
+    return result;
+  }
+  const fragments = [
+    number.legible ? `号码 ${number.raceNumber} 可辨` : '光号被遮',
+    blades.complete ? '风车叶片完整' : '风车已转位',
+  ];
+  if (result.squeezedOut) {
+    fragments.push(`同一${clockLabel}槽位挤掉第 ${result.squeezedOut.sequence} 张底片`);
+  }
+  addEvent(
+    world,
+    'shutter-fired',
+    `${clockLabel}快门第 ${result.exposure.sequence} 次曝光 @ W=${world.worldTime.toFixed(2)}s：${fragments.join('；')}`,
+    null,
+    {
+      clock,
+      sequence: result.exposure.sequence,
+      squeezed: Boolean(result.squeezedOut),
+      numberLegible: number.legible,
+      bladesComplete: blades.complete,
+    },
+  );
+  return result;
+}
+
+export function photoChallengeStatus(world) {
+  if (world.challenge?.kind !== 'composite-shutter') return null;
+  world.shutter ??= createShutterRig();
+  const composite = scoreComposite(world.shutter);
+  return {
+    actuations: world.shutter.actuations,
+    maxActuations: world.shutter.maxActuations,
+    slots: world.shutter.slots,
+    scored: world.challengeState?.scored === true,
+    ...composite,
+  };
 }
 
 export function mergeTimeDomains(world, fieldIds, policy = world.policy) {

@@ -229,6 +229,10 @@ input[type="range"] { accent-color: var(--accent); }
 .actor-clock-label { fill: #bbf7d0; font-size: 12px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: rgba(2, 6, 23, 0.95); stroke-width: 4px; pointer-events: none; }
 .drag-preview { fill: rgba(34, 211, 238, 0.12); stroke: #67e8f9; stroke-width: 2; stroke-dasharray: 6 5; pointer-events: none; }
 .selection-ring { fill: none; stroke: #fef08a; stroke-width: 2.5; stroke-dasharray: 5 4; pointer-events: none; }
+.lens-viewfinder { fill: none; stroke: #fbbf24; stroke-width: 2.5; stroke-dasharray: 12 7; pointer-events: none; }
+.lens-label { fill: #fde68a; font-size: 13px; font-weight: 700; paint-order: stroke; stroke: rgba(2, 6, 23, 0.9); stroke-width: 4px; pointer-events: none; }
+.race-number-label { fill: #fef08a; font-size: 17px; font-weight: 900; paint-order: stroke; stroke: rgba(2, 6, 23, 0.95); stroke-width: 4px; pointer-events: none; }
+.photo-challenge { grid-column: 1 / -1; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.05); }
 
 .trace-compare {
   display: grid;

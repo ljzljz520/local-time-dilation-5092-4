@@ -8,8 +8,15 @@ import {
   createFerryScenario,
   createOverlapScenario,
   createPracticeScenario,
+  createPhotoChallengeScenario,
   createEditableFerryCopy,
 } from './scenarios.js';
+import {
+  prepareWorld,
+  stepWorld,
+  fireCompositeShutter,
+  photoChallengeStatus,
+} from './simulation.js';
 
 function check(id, title, passed, detail, extra = {}) {
   return { id, title, passed, detail, ...extra };
@@ -246,6 +253,67 @@ export function editableCopyCheck() {
   );
 }
 
+function runWorldUntil(world, targetWorldTime) {
+  let guard = 0;
+  while (world.worldTime < targetWorldTime && guard < 100000) {
+    stepWorld(world, 1 / 60);
+    guard += 1;
+  }
+}
+
+export function photoShutterCheck() {
+  const world = prepareWorld(createPhotoChallengeScenario());
+  world.running = true;
+
+  runWorldUntil(world, 3.0);
+  const numberShot = fireCompositeShutter(world, 'world');
+  runWorldUntil(world, 4.8);
+  const bladeShot = fireCompositeShutter(world, 'local');
+  runWorldUntil(world, 6.2);
+
+  const status = photoChallengeStatus(world);
+  const scoredEvent = world.events.find((event) => event.type === 'photo-scored');
+  const happyPath = numberShot?.ok === true
+    && bladeShot?.ok === true
+    && numberShot.exposure.subjects.raceNumber.legible === true
+    && bladeShot.exposure.subjects.windmillBlades.complete === true
+    && status.actuations === 2
+    && status.score === 2
+    && scoredEvent !== undefined;
+
+  const squeezed = prepareWorld(createPhotoChallengeScenario());
+  squeezed.running = true;
+  runWorldUntil(squeezed, 3.0);
+  fireCompositeShutter(squeezed, 'world');
+  runWorldUntil(squeezed, 4.8);
+  const retake = fireCompositeShutter(squeezed, 'world');
+  const squeezedStatus = photoChallengeStatus(squeezed);
+  const third = fireCompositeShutter(squeezed, 'local');
+  const squeezePath = retake?.ok === true
+    && retake.squeezedOut !== null
+    && squeezedStatus.actuations === 2
+    && squeezedStatus.numberLegible === false
+    && squeezedStatus.bladesComplete === true
+    && squeezedStatus.score === 1
+    && third?.ok === false
+    && third.reason === 'shutter-exhausted';
+
+  return check(
+    'photo-shutter-composite',
+    '慢区摄影挑战：合成快门两次曝光、同时钟挤片与边界计分',
+    happyPath && squeezePath,
+    `世界钟快门 @W≈3.0s 定格短暂号码（赛车本地钟 τ∈[2,3]s 且车身在镜头慢区带内），本地钟快门 @W=4.8s 定格风车完整叶片（对齐容差 0.12rad）；同一时钟补拍会挤掉该槽位底片（挤片后计分 1/2），两次用完后第三次快门被拒绝。边界扫过镜头后按成片可辨对象计分 ${status.score}/2。`,
+    {
+      happy: { actuations: status.actuations, score: status.score, recognizable: status.recognizable },
+      squeezed: {
+        actuations: squeezedStatus.actuations,
+        score: squeezedStatus.score,
+        slots: Object.fromEntries(Object.entries(squeezedStatus.slots).map(([clock, exposure]) => [clock, exposure?.sequence ?? null])),
+      },
+    },
+  );
+}
+
 export function domainMergeSplitCheck() {
   const world = createFerryScenario();
   world.domainMode = 'merged';
@@ -280,6 +348,7 @@ export function runAllChecks() {
     ferryTicketCheck(),
     editableCopyCheck(),
     domainMergeSplitCheck(),
+    photoShutterCheck(),
   ];
   return {
     passed: checks.every((item) => item.passed),

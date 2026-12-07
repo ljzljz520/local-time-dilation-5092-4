@@ -8,7 +8,7 @@ import {
   projectFerryLedger,
   projectActor,
 } from '../engine/verify.js';
-import { eventsOrderedByReference } from '../engine/simulation.js';
+import { eventsOrderedByReference, photoChallengeStatus } from '../engine/simulation.js';
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -160,7 +160,7 @@ export function verifyPanelHTML(report) {
     <div class="check-card ${report.passed ? 'pass' : 'fail'}" style="margin-bottom:12px">
       <div class="check-icon">${report.passed ? '✓' : '×'}</div>
       <div class="check-body">
-        <h4>${report.passed ? '6 组独立断言全部通过' : '存在失败断言'}</h4>
+        <h4>${report.passed ? `${report.checks.length} 组独立断言全部通过` : '存在失败断言'}</h4>
         <p>同一套纯函数同时被浏览器核验台与 <code>npm test</code>（node:test）调用；练习场景的区域慢时计算有独立断言。</p>
       </div>
     </div>
@@ -273,6 +273,36 @@ export function ledgerHTML(world) {
   `;
 }
 
+export function photoChallengeHTML(world) {
+  const status = photoChallengeStatus(world);
+  if (!status) return '';
+  const exhausted = status.actuations >= status.maxActuations;
+  const slotRow = (clock, label) => {
+    const exposure = status.slots[clock];
+    if (!exposure) {
+      return `<div class="mini-row"><span>${label}底片槽</span><code>空</code></div>`;
+    }
+    const number = exposure.subjects.raceNumber.legible ? '号码可辨' : '光号被遮';
+    const blades = exposure.subjects.windmillBlades.complete ? '叶片完整' : '风车已转位';
+    return `<div class="mini-row"><span>${label}底片 · 第${exposure.sequence}次 @ W=${clockText(exposure.worldTime)}s</span><code>${number} · ${blades}</code></div>`;
+  };
+  const found = status.recognizable.length > 0 ? ` · ${escapeHtml(status.recognizable.join('、'))}` : '';
+  return `
+    <div class="trace-box photo-challenge">
+      <h4>慢区摄影挑战 · 合成快门交接</h4>
+      <p class="editor-note" style="margin-top:0">两次快门（已用 ${status.actuations}/${status.maxActuations}）要分别定格短暂出现的赛车编号与风车完整叶片；每个时钟只有一个底片槽位，选同一时钟再拍会挤掉该槽位已有底片。赛车扫过镜头慢区带远边界后，按成片可辨对象计分。</p>
+      <div class="editor-actions">
+        <button class="btn accent" type="button" data-action="fire-shutter" data-clock="world" ${exhausted ? 'disabled' : ''}>世界钟快门</button>
+        <button class="btn accent" type="button" data-action="fire-shutter" data-clock="local" ${exhausted ? 'disabled' : ''}>本地钟快门</button>
+      </div>
+      <div class="mini-list">
+        ${slotRow('world', '世界钟')}
+        ${slotRow('local', '本地钟')}
+        <div class="mini-row"><span>成片可辨对象</span><code>${status.score}/${status.maxScore}${found}${status.scored ? ' · 已计分' : ''}</code></div>
+      </div>
+    </div>`;
+}
+
 export function traceCompareHTML(world) {
   if (world.id === 'ferry-room' || world.id === 'ferry-room-editable-copy') {
     const ledger = projectFerryLedger(world);
@@ -310,8 +340,10 @@ export function traceCompareHTML(world) {
 
   const actor = world.actors?.[0];
   if (!actor) return '<div class="trace-box"><h4>轨迹</h4><p class="editor-note">无对象。</p></div>';
+  const challengeBox = world.challenge?.kind === 'composite-shutter' ? photoChallengeHTML(world) : '';
   const projection = projectActor(world, actor);
   return `
+    ${challengeBox}
     <div class="trace-box"><h4>世界行程</h4><div class="trace-value">${clockText(projection?.worldSeconds)} Ws</div></div>
     <div class="trace-box"><h4>对象本地累计</h4><div class="trace-value trace-ok">${clockText(projection?.localSeconds)} Ls</div></div>
     <div class="trace-box"><h4>合成规则</h4><div class="trace-value">${world.policy === 'multiply' ? '区间乘积' : '最慢覆盖'}</div></div>`;

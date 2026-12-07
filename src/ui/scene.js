@@ -167,6 +167,30 @@ function renderActor(svg, world, actor, transform, selection) {
       fill: actor.color,
     }));
     group.appendChild(svgElement('circle', { class: 'actor-hit', cx: p.x, cy: p.y, r: r + 8, fill: 'transparent', 'data-actor-id': actor.id }));
+  } else if (actor.type === 'windmill') {
+    const blade = world.challenge?.blade ?? { omega: 0 };
+    const angle = world.worldTime * blade.omega;
+    const bladeLength = Math.max(30, transform.scale * 2.1);
+    const hubRadius = Math.max(7, transform.scale * 0.32);
+    group.appendChild(svgElement('line', {
+      x1: p.x, y1: p.y + bladeLength * 1.15, x2: p.x, y2: p.y,
+      stroke: actor.color, 'stroke-width': 4, opacity: 0.75,
+    }));
+    for (let index = 0; index < 4; index += 1) {
+      const bladeAngle = angle + (index * Math.PI) / 2;
+      group.appendChild(svgElement('line', {
+        class: 'actor-body',
+        x1: p.x,
+        y1: p.y,
+        x2: p.x + Math.cos(bladeAngle) * bladeLength,
+        y2: p.y + Math.sin(bladeAngle) * bladeLength,
+        stroke: actor.color,
+        'stroke-width': 6,
+        'stroke-linecap': 'round',
+      }));
+    }
+    group.appendChild(svgElement('circle', { class: 'actor-body', cx: p.x, cy: p.y, r: hubRadius, fill: actor.color }));
+    group.appendChild(svgElement('circle', { class: 'actor-hit', cx: p.x, cy: p.y, r: bladeLength + 6, fill: 'transparent', 'data-actor-id': actor.id }));
   } else {
     const r = Math.max(13, actor.radius * transform.scale);
     group.appendChild(svgElement('circle', { class: 'actor-body', cx: p.x, cy: p.y, r, fill: actor.color }));
@@ -176,6 +200,15 @@ function renderActor(svg, world, actor, transform, selection) {
   }
 
   if (selected) group.appendChild(svgElement('circle', { class: 'selection-ring', cx: p.x, cy: p.y, r: Math.max(20, actor.radius * transform.scale + 10) }));
+  if (actor.raceNumber && world.challenge?.numberLight) {
+    const { onLocal, offLocal } = world.challenge.numberLight;
+    const lit = actor.localTime >= onLocal - 1e-9 && actor.localTime <= offLocal + 1e-9;
+    if (lit) {
+      group.appendChild(svgElement('text', {
+        class: 'race-number-label', x: p.x, y: p.y + 5, 'text-anchor': 'middle',
+      }, [`№ ${actor.raceNumber}`]));
+    }
+  }
   group.appendChild(svgElement('text', { class: 'actor-label', x: p.x, y: p.y - Math.max(24, actor.radius * transform.scale + 14) }, [actor.name]));
   group.appendChild(svgElement('text', { class: 'actor-clock-label', x: p.x, y: p.y + Math.max(27, actor.radius * transform.scale + 18) }, [`τ ${actor.localTime.toFixed(2)}s`]));
   svg.appendChild(group);
@@ -244,6 +277,23 @@ export function renderScene(svg, world, ui = {}) {
   }
 
   for (const field of world.fields ?? []) renderField(svg, world, field, transform, ui.selection);
+  if (world.challenge?.kind === 'composite-shutter') {
+    const lens = world.fields.find((field) => field.id === world.challenge.lensFieldId);
+    if (lens) {
+      const g = fieldGeometry(lens, transform);
+      svg.appendChild(svgElement('rect', {
+        class: 'lens-viewfinder',
+        x: g.x - 10,
+        y: g.y - 10,
+        width: g.width + 20,
+        height: g.height + 20,
+        rx: 18,
+      }));
+      svg.appendChild(svgElement('text', {
+        class: 'lens-label', x: g.x + g.width / 2, y: g.y + g.height + 34, 'text-anchor': 'middle',
+      }, ['镜头 · 边界扫过后按成片可辨对象计分']));
+    }
+  }
   for (const gate of world.gates ?? []) renderGate(svg, gate, transform);
   for (const actor of world.actors ?? []) renderActor(svg, world, actor, transform, ui.selection);
 
